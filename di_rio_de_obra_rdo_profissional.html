@@ -1,0 +1,2555 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>RDO Pro — Diário de Obra Digital</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Supabase: autenticação e sincronização opcional (ativada via RDO_CONFIG) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            },
+            slate: {
+              850: '#172033',
+              950: '#0a0f1c',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Estilos base e customizações para impressão */
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Scrollbar refinada */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Regras estritas de Impressão / Geração de PDF */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm 12mm;
+      }
+
+      body {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+        font-size: 11px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .print-only {
+        display: block !important;
+      }
+
+      .print-container {
+        max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+      }
+
+      .card-section {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        margin-bottom: 10px !important;
+        padding: 10px 12px !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        background: #ffffff !important;
+      }
+
+      input, select, textarea {
+        border: none !important;
+        background: transparent !important;
+        padding: 1px 0 !important;
+        font-weight: 500 !important;
+        color: #0f172a !important;
+        appearance: none !important;
+        -webkit-appearance: none !important;
+        resize: none !important;
+      }
+
+      /* Manter cores de destaque sutis na impressão */
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .photo-grid-print {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px !important;
+      }
+
+      .photo-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1px solid #cbd5e1 !important;
+      }
+
+      .print-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        border-top: 1px solid #cbd5e1;
+        padding-top: 3px;
+        font-size: 9px;
+        color: #64748b;
+        display: flex !important;
+        justify-content: space-between;
+      }
+      .page-number::after { content: counter(page) " / " counter(pages); }
+    }
+
+    @media (max-width: 700px) {
+      .mobile-scroll-table { display: block; overflow-x: auto; white-space: nowrap; min-width: 680px; }
+      .print-footer { display: none; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <script>
+    // Os valores abaixo ativam login, sincronização e retorno de confirmação Supabase.
+    // A chave anon é pública; a segurança deve ficar nas políticas RLS do banco.
+    window.RDO_CONFIG = window.RDO_CONFIG || {
+      supabaseUrl: 'https://gitpumrzotajnesujfzz.supabase.co',
+      supabaseAnonKey: 'sb_publishable_Wj030GhvN55kDHRDWLiWIQ_fXVdrm0s',
+      authRedirectUrl: 'https://taupe-scone-0d51d9.netlify.app/'
+    };
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
+
+  <!-- Barra de Navegação Superior (Oculta na Impressão) -->
+  <header class="no-print sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Identidade Visual -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-xl shadow-inner">
+          <i class="fa-solid fa-helmet-safety"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-base sm:text-lg text-white">RDO <span class="text-amber-400">PRO</span></span>
+            <span class="hidden sm:inline-block text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-amber-400 border border-slate-700">Engenharia & Obras</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Relatório Diário de Obra & Controle de Campo</p>
+        </div>
+      </div>
+
+      <!-- Ações Rápidas -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5">
+        <button type="button" onclick="openHistoryModal()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition flex items-center gap-2 border border-slate-700" title="Histórico de RDOs Salvos">
+          <i class="fa-solid fa-folder-open text-amber-400"></i>
+          <span class="hidden md:inline">Histórico</span>
+          <span id="historyBadge" class="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-slate-700 text-amber-300">0</span>
+        </button>
+
+        <button type="button" onclick="loadDemoData()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition flex items-center gap-2 border border-slate-700" title="Preencher com exemplo realista de obra">
+          <i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i>
+          <span class="hidden lg:inline">Exemplo</span>
+        </button>
+
+        <button type="button" onclick="createNewRDO()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition flex items-center gap-2 border border-slate-700" title="Iniciar novo relatório em branco">
+          <i class="fa-solid fa-file-circle-plus text-emerald-400"></i>
+          <span class="hidden md:inline">Novo</span>
+        </button>
+
+        <button type="button" onclick="saveCurrentRDO()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-2 shadow-sm">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span class="hidden sm:inline">Salvar</span>
+        </button>
+
+        <button type="button" onclick="printReport()" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition flex items-center gap-2 shadow-sm">
+          <i class="fa-solid fa-print"></i>
+          <span>Gerar PDF / Imprimir</span>
+        </button>
+
+        <button type="button" onclick="openAuthModal()" id="authButton" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-2 border border-slate-700" title="Entrar e sincronizar">
+          <i class="fa-solid fa-cloud text-sky-400"></i>
+          <span id="authButtonLabel" class="hidden sm:inline">Modo local</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Container Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 print-container">
+
+    <!-- Cabeçalho exclusivo para Impressão (PDF) -->
+    <div class="hidden print-only mb-4 border-b-2 border-slate-900 pb-3">
+      <div class="flex justify-between items-center">
+        <div>
+          <h1 class="text-xl font-extrabold uppercase tracking-tight text-slate-900">Relatório Diário de Obra (RDO)</h1>
+          <p class="text-xs text-slate-600 font-medium">Registro Técnico de Execução, Efetivo, Equipamentos e Ocorrências</p>
+        </div>
+        <div class="text-right font-mono">
+          <div class="text-sm font-bold text-slate-900" id="printHeaderNumber">RDO #001</div>
+          <div class="text-xs text-slate-600" id="printHeaderDate">--/--/----</div>
+        </div>
+      </div>
+    </div>
+    <div class="print-only print-footer">
+      <span>RDO PRO · Relatório técnico de campo · <span id="printGeneratedAt">--</span></span>
+      <span>Página <span class="page-number"></span></span>
+    </div>
+
+    <!-- Painel Superior de KPIs do Dia (Resumo Executivo) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+      <!-- KPI 1: Efetivo Total -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex items-center justify-between card-section">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Efetivo Presente</p>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="kpiEfetivo" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">0</span>
+            <span class="text-xs text-slate-500 font-medium">colab.</span>
+          </div>
+          <p id="kpiFaltas" class="text-[11px] text-rose-600 font-medium mt-0.5">0 ausências registradas</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg border border-amber-100">
+          <i class="fa-solid fa-users-gear"></i>
+        </div>
+      </div>
+
+      <!-- KPI 2: Equipamentos Ativos -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex items-center justify-between card-section">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Equipamentos Ativos</p>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="kpiEquipamentos" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">0</span>
+            <span id="kpiEquipTotal" class="text-xs text-slate-500 font-medium">/ 0 unid.</span>
+          </div>
+          <p id="kpiEquipStatus" class="text-[11px] text-emerald-600 font-medium mt-0.5">100% operacionais</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg border border-sky-100">
+          <i class="fa-solid fa-truck-pickup"></i>
+        </div>
+      </div>
+
+      <!-- KPI 3: Frentes / Atividades -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex items-center justify-between card-section">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Frentes de Serviço</p>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="kpiAtividades" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">0</span>
+            <span class="text-xs text-slate-500 font-medium">atividades</span>
+          </div>
+          <p id="kpiConcluidas" class="text-[11px] text-indigo-600 font-medium mt-0.5">0 concluídas hoje</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg border border-indigo-100">
+          <i class="fa-solid fa-list-check"></i>
+        </div>
+      </div>
+
+      <!-- KPI 4: Condição Climática -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex items-center justify-between card-section">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Clima Predominante</p>
+          <div class="flex items-center gap-2 mt-1.5">
+            <span id="kpiClimaTexto" class="text-base sm:text-lg font-bold text-slate-900 truncate">Sol / Céu Claro</span>
+          </div>
+          <p id="kpiClimaSub" class="text-[11px] text-slate-500 font-medium mt-1">Turno Integral</p>
+        </div>
+        <div id="kpiClimaIconBox" class="w-11 h-11 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center text-xl border border-amber-100">
+          <i id="kpiClimaIcon" class="fa-solid fa-sun"></i>
+        </div>
+      </div>
+    </section>
+
+    <section class="no-print mb-6 bg-slate-900 rounded-2xl p-4 text-white border border-slate-800 shadow-lg">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.18em] text-amber-400 font-bold">Fluxo do RDO</p>
+          <p class="text-sm text-slate-300 mt-1"><span id="progressLabel">0% preenchido</span> · <span id="autosaveLabel">Rascunho local pronto</span></p>
+        </div>
+        <div class="w-full sm:w-64 h-2 rounded-full bg-slate-700 overflow-hidden" aria-label="Progresso do formulário">
+          <div id="progressBar" class="h-full rounded-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+      <div id="validationPanel" class="hidden mt-3 rounded-xl border border-rose-400/30 bg-rose-950/40 p-3 text-xs text-rose-100" role="alert"></div>
+      <div class="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+        <div class="lg:col-span-4">
+          <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Obra ativa</label>
+          <select id="projectSelect" onchange="selectProject(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="">Sem projeto selecionado</option>
+          </select>
+        </div>
+        <div class="lg:col-span-3 flex gap-2">
+          <button type="button" onclick="openProjectModal()" class="flex-1 px-3 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold"><i class="fa-solid fa-building mr-1 text-amber-400"></i>Nova obra</button>
+          <button type="button" onclick="openMembersModal()" class="px-3 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold" title="Gerenciar membros"><i class="fa-solid fa-users-gear text-emerald-400"></i></button>
+          <button type="button" onclick="saveCurrentAsTemplate()" class="flex-1 px-3 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold"><i class="fa-solid fa-bookmark mr-1 text-sky-400"></i>Salvar modelo</button>
+          <button type="button" onclick="applyLatestTemplate()" class="px-3 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold" title="Aplicar último modelo"><i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i></button>
+        </div>
+        <div class="lg:col-span-3">
+          <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Status do documento</label>
+          <div class="flex items-center gap-2">
+            <span id="workflowStatusBadge" class="flex-1 px-3 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs font-bold">Rascunho</span>
+            <button type="button" onclick="advanceWorkflow()" id="workflowActionButton" class="px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Enviar</button>
+            <button type="button" onclick="openRejectionModal()" id="rejectWorkflowButton" class="hidden px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold" title="Solicitar revisão"><i class="fa-solid fa-rotate-left"></i></button>
+          </div>
+        </div>
+        <div class="lg:col-span-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span id="networkStatus"><i class="fa-solid fa-circle text-emerald-400 mr-1"></i>Online</span>
+          <span id="dashboardPending">0 pendentes</span>
+        </div>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-300">
+        <span class="px-2.5 py-1 rounded-full bg-slate-800">Total: <strong id="dashboardTotal">0</strong></span>
+        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-emerald-300">Aprovados: <strong id="dashboardApproved">0</strong></span>
+        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-rose-300">Rejeitados: <strong id="dashboardRejected">0</strong></span>
+        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-sky-300">Modelo: <strong id="templateStatus">nenhum</strong></span>
+      </div>
+    </section>
+
+    <!-- Formulário Estruturado do RDO -->
+    <div class="space-y-6">
+
+      <!-- 1. CABEÇALHO & IDENTIFICAÇÃO DA OBRA -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-900 px-5 py-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">01</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Identificação da Obra & Registro</h2>
+          </div>
+          <span class="text-xs font-mono text-amber-400 font-semibold" id="statusSalvoBadge">Rascunho não salvo</span>
+        </div>
+
+        <div class="p-5 grid grid-cols-1 md:grid-cols-12 gap-4">
+          <!-- Nome da Obra -->
+          <div class="md:col-span-6">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Nome da Obra / Empreendimento *</label>
+            <input type="text" id="obraNome" placeholder="Ex: Residencial Horizonte — Torre A e B" oninput="markUnsaved()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm font-medium transition outline-none" />
+          </div>
+
+          <!-- Número do RDO -->
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">RDO Nº *</label>
+            <input type="text" id="rdoNumero" value="001" placeholder="001" oninput="syncHeaderPrint(); markUnsaved()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm font-mono font-bold text-slate-900 transition outline-none" />
+          </div>
+
+          <!-- Data -->
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Data *</label>
+            <input type="date" id="rdoData" onchange="updateDayOfWeek(); markUnsaved()"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm font-medium transition outline-none" />
+          </div>
+
+          <!-- Dia da Semana (Automático) -->
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Dia da Semana</label>
+            <input type="text" id="rdoDiaSemana" readonly
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-sm font-semibold cursor-not-allowed outline-none" />
+          </div>
+
+          <!-- Localização / Endereço -->
+          <div class="md:col-span-5">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Localização / Endereço</label>
+            <input type="text" id="obraEndereco" placeholder="Ex: Av. Beira Mar, 1450 - Fortaleza/CE" oninput="markUnsaved()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition outline-none" />
+          </div>
+
+          <!-- Contratante / Cliente -->
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Contratante / Cliente</label>
+            <input type="text" id="obraCliente" placeholder="Ex: Incorporadora Atlântico S.A." oninput="markUnsaved()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition outline-none" />
+          </div>
+
+          <!-- Responsável Técnico -->
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Resp. Técnico (CREA)</label>
+            <input type="text" id="obraEngenheiro" placeholder="Eng. Carlos Mendes" oninput="markUnsaved()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition outline-none" />
+          </div>
+
+          <!-- Turno de Trabalho -->
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Turno</label>
+            <select id="rdoTurno" onchange="updateKPIs(); markUnsaved()"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm font-medium transition outline-none">
+              <option value="Integral (07h - 17h)">Integral</option>
+              <option value="Manhã (07h - 12h)">Manhã</option>
+              <option value="Tarde (13h - 18h)">Tarde</option>
+              <option value="Noturno / Extra">Noturno / Extra</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CONDIÇÕES CLIMÁTICAS -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">02</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Condições Climáticas</h2>
+          </div>
+          <span class="text-xs text-slate-300 hidden sm:inline">Selecione a condição por período</span>
+        </div>
+
+        <div class="p-5">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4" id="weatherGrid">
+            <!-- Turnos renderizados via JS -->
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+              Observações de Impacto Climático no Cronograma (Horas paradas, impraticabilidade de concretagem/escavação, etc.)
+            </label>
+            <input type="text" id="climaObs" placeholder="Ex: Sem paralisações por intempéries. Solo seco e apto para escavação." oninput="markUnsaved()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition outline-none" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. EFETIVO DE MÃO DE OBRA (EQUIPE) -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">03</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Efetivo de Mão de Obra (Equipe)</h2>
+          </div>
+          <button type="button" onclick="addLaborRow()" class="no-print px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-plus"></i> Adicionar Função
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5">
+          <div class="overflow-x-auto">
+            <table class="mobile-scroll-table w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b-2 border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-2.5 px-2 w-2/5">Função / Cargo</th>
+                  <th class="py-2.5 px-2 w-1/5">Vínculo</th>
+                  <th class="py-2.5 px-2 text-center w-24">Presentes</th>
+                  <th class="py-2.5 px-2 text-center w-24">Faltas/Afast.</th>
+                  <th class="py-2.5 px-2 text-right w-24">Subtotal</th>
+                  <th class="py-2.5 px-2 text-center w-12 no-print">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="laborTableBody" class="divide-y divide-slate-100 text-sm">
+                <!-- Linhas dinâmicas via JS -->
+              </tbody>
+              <tfoot>
+                <tr class="bg-slate-50 border-t-2 border-slate-300 font-bold text-slate-900">
+                  <td colspan="2" class="py-3 px-3 text-xs uppercase tracking-wider">Total Geral de Efetivo no Canteiro</td>
+                  <td class="py-3 px-2 text-center font-mono text-base text-emerald-700" id="totalPresentes">0</td>
+                  <td class="py-3 px-2 text-center font-mono text-base text-rose-600" id="totalFaltas">0</td>
+                  <td class="py-3 px-2 text-right font-mono text-base text-slate-900" id="totalPrevisto">0</td>
+                  <td class="no-print"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. EQUIPAMENTOS E MÁQUINAS EM OPERAÇÃO -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">04</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Equipamentos e Máquinas</h2>
+          </div>
+          <button type="button" onclick="addEquipmentRow()" class="no-print px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-plus"></i> Adicionar Equipamento
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5">
+          <div class="overflow-x-auto">
+            <table class="mobile-scroll-table w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b-2 border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-2.5 px-2 w-2/5">Equipamento / Máquina</th>
+                  <th class="py-2.5 px-2 text-center w-24">Qtd.</th>
+                  <th class="py-2.5 px-2 w-1/4">Status Operacional</th>
+                  <th class="py-2.5 px-2">Observação / Frente de Uso</th>
+                  <th class="py-2.5 px-2 text-center w-12 no-print">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="equipmentTableBody" class="divide-y divide-slate-100 text-sm">
+                <!-- Linhas dinâmicas via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. ATIVIDADES EXECUTADAS & FRENTES DE SERVIÇO -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">05</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Atividades Executadas & Frentes de Serviço</h2>
+          </div>
+          <button type="button" onclick="addActivityRow()" class="no-print px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-plus"></i> Nova Atividade
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-3" id="activitiesList">
+          <!-- Cards dinâmicos de atividades via JS -->
+        </div>
+      </section>
+
+      <!-- 6. CONTROLE DE MATERIAIS E INSUMOS -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">06</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Controle de Materiais e Insumos</h2>
+          </div>
+          <button type="button" onclick="addMaterialRow()" class="no-print px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-plus"></i> Registrar Material
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5">
+          <div class="overflow-x-auto">
+            <table class="mobile-scroll-table w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b-2 border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-2.5 px-2 w-1/3">Material / Insumo</th>
+                  <th class="py-2.5 px-2 w-28">Qtd. / Unid.</th>
+                  <th class="py-2.5 px-2 w-1/4">Fornecedor / NF</th>
+                  <th class="py-2.5 px-2 w-40">Conferência</th>
+                  <th class="py-2.5 px-2 text-center w-12 no-print">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="materialTableBody" class="divide-y divide-slate-100 text-sm">
+                <!-- Linhas dinâmicas via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. OCORRÊNCIAS, SEGURANÇA (SST) E OBSERVAÇÕES TÉCNICAS -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">07</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Segurança do Trabalho (SST) & Ocorrências</h2>
+          </div>
+          <span class="text-xs text-emerald-400 font-semibold hidden sm:inline"><i class="fa-solid fa-shield-halved mr-1"></i>Normas NR-18</span>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Checklist Rápido de SST -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+              <input type="checkbox" id="sstDds" checked onchange="markUnsaved()" class="w-4 h-4 accent-amber-500 rounded" />
+              <div>
+                <span class="block text-xs font-bold text-slate-800">DDS Realizado</span>
+                <span class="block text-[11px] text-slate-500">Diálogo Diário de Segurança</span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+              <input type="checkbox" id="sstEpi" checked onchange="markUnsaved()" class="w-4 h-4 accent-amber-500 rounded" />
+              <div>
+                <span class="block text-xs font-bold text-slate-800">Uso Integral de EPIs</span>
+                <span class="block text-[11px] text-slate-500">Equipe 100% equipada</span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+              <input type="checkbox" id="sstEpc" checked onchange="markUnsaved()" class="w-4 h-4 accent-amber-500 rounded" />
+              <div>
+                <span class="block text-xs font-bold text-slate-800">Sinalização e EPCs</span>
+                <span class="block text-[11px] text-slate-500">Guarda-corpos e isolamento</span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+              <input type="checkbox" id="sstSemAcidentes" checked onchange="markUnsaved()" class="w-4 h-4 accent-emerald-600 rounded" />
+              <div>
+                <span class="block text-xs font-bold text-slate-800">Zero Acidentes</span>
+                <span class="block text-[11px] text-slate-500">Sem incidentes no turno</span>
+              </div>
+            </label>
+          </div>
+
+          <!-- Tema do DDS e Ocorrências -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div class="md:col-span-4">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Tema do DDS do Dia</label>
+              <input type="text" id="sstTemaDds" placeholder="Ex: Trabalho em altura e linha de vida" oninput="markUnsaved()"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition outline-none" />
+            </div>
+
+            <div class="md:col-span-8">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Ocorrências, Interferências, Visitas Técnicas e Pendências de Projeto
+              </label>
+              <textarea id="ocorrenciasTexto" rows="3" placeholder="Descreva atrasos de fornecedores, dúvidas de projeto estrutural/arquitetônico, visitas da fiscalização ou solicitações ao cliente..." oninput="markUnsaved()"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition outline-none"></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. REGISTRO FOTOGRÁFICO -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">08</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Registro Fotográfico da Obra</h2>
+          </div>
+
+          <label class="no-print cursor-pointer px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-camera"></i>
+            <span>Adicionar Fotos</span>
+            <input type="file" id="photoInput" accept="image/*" multiple onchange="handlePhotoUpload(event)" class="hidden" />
+          </label>
+        </div>
+
+        <div class="p-5">
+          <!-- Área de Drop / Vazio -->
+          <div id="photoEmptyState" class="no-print border-2 border-dashed border-slate-300 rounded-xl p-8 text-center bg-slate-50 hover:bg-slate-100/70 transition cursor-pointer" onclick="document.getElementById('photoInput').click()">
+            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
+              <i class="fa-solid fa-images"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-700">Clique para anexar fotografias do canteiro</p>
+            <p class="text-xs text-slate-500 mt-1">Suporta múltiplas imagens (JPG, PNG, WEBP) com legenda técnica individual</p>
+          </div>
+
+          <!-- Grade de Fotos -->
+          <div id="photoGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 photo-grid-print hidden">
+            <!-- Fotos renderizadas via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. ASSINATURAS E VALIDAÇÃO TÉCNICA -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden card-section">
+        <div class="bg-slate-800 px-5 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center font-mono">09</span>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-wide uppercase">Aprovação & Assinaturas</h2>
+          </div>
+        </div>
+
+        <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 pt-10">
+          <!-- Assinatura 1 -->
+          <div class="text-center">
+            <div class="border-b-2 border-slate-400 h-12 mb-2"></div>
+            <input type="text" id="assElaboradoPor" placeholder="Nome / Cargo (Ex: Téc. João Silva)" oninput="markUnsaved()"
+              class="w-full text-center text-xs font-bold text-slate-800 bg-transparent outline-none" />
+            <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mt-0.5">Elaborado por (Campo)</p>
+          </div>
+
+          <!-- Assinatura 2 -->
+          <div class="text-center">
+            <div class="border-b-2 border-slate-400 h-12 mb-2"></div>
+            <input type="text" id="assEngenheiro" placeholder="Eng. Responsável / CREA" oninput="markUnsaved()"
+              class="w-full text-center text-xs font-bold text-slate-800 bg-transparent outline-none" />
+            <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mt-0.5">Engenheiro Responsável</p>
+          </div>
+
+          <!-- Assinatura 3 -->
+          <div class="text-center">
+            <div class="border-b-2 border-slate-400 h-12 mb-2"></div>
+            <input type="text" id="assFiscalizacao" placeholder="Representante / Contratante" oninput="markUnsaved()"
+              class="w-full text-center text-xs font-bold text-slate-800 bg-transparent outline-none" />
+            <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mt-0.5">Fiscalização / Cliente</p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Barra de Ações Inferior (Oculta na Impressão) -->
+    <div class="no-print mt-8 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="text-xs text-slate-500 flex items-center gap-2">
+        <i class="fa-solid fa-circle-info text-amber-500 text-base"></i>
+        <span>Os relatórios salvos ficam armazenados localmente no seu navegador para consulta e reimpressão.</span>
+      </div>
+      <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
+        <button type="button" onclick="saveCurrentRDO()" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition flex items-center justify-center gap-2 shadow-sm">
+          <i class="fa-solid fa-floppy-disk"></i> Salvar RDO
+        </button>
+        <button type="button" onclick="printReport()" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition flex items-center justify-center gap-2 shadow-sm">
+          <i class="fa-solid fa-file-pdf"></i> Gerar Relatório / PDF
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Modal de Obras / Projetos -->
+  <div id="projectModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-start justify-between mb-5">
+        <div><p class="text-[10px] uppercase tracking-[0.18em] text-amber-600 font-bold">Workspace</p><h3 class="font-extrabold text-xl text-slate-900 mt-1">Nova obra</h3><p class="text-sm text-slate-500 mt-1">Crie uma obra para organizar RDOs e membros.</p></div>
+        <button type="button" onclick="closeProjectModal()" aria-label="Fechar nova obra" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-3">
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-500">Nome da obra *<input id="projectName" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-amber-400" placeholder="Ex: Residencial Horizonte" /></label>
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-500">Cliente<input id="projectClient" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-amber-400" placeholder="Ex: Incorporadora Atlântico" /></label>
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-500">Endereço<input id="projectAddress" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-amber-400" placeholder="Local da obra" /></label>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeProjectModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancelar</button><button type="button" onclick="saveProject()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold">Criar obra</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Membros e Permissões -->
+  <div id="membersModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-start justify-between mb-5">
+        <div><p class="text-[10px] uppercase tracking-[0.18em] text-emerald-600 font-bold">Permissões da obra</p><h3 class="font-extrabold text-xl text-slate-900 mt-1">Membros e papéis</h3><p id="membersProjectLabel" class="text-sm text-slate-500 mt-1">Selecione uma obra para gerenciar acesso.</p></div>
+        <button type="button" onclick="closeMembersModal()" aria-label="Fechar membros" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-4">
+        <input id="memberEmail" type="email" class="sm:col-span-6 px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-emerald-400" placeholder="usuario@empresa.com" />
+        <select id="memberRole" class="sm:col-span-3 px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-emerald-400"><option value="field">Campo</option><option value="engineer">Engenheiro</option><option value="client">Cliente</option><option value="viewer">Visualização</option><option value="admin">Admin</option></select>
+        <button type="button" onclick="addProjectMember()" class="sm:col-span-3 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Adicionar</button>
+      </div>
+      <div id="membersList" class="space-y-2 max-h-56 overflow-y-auto"><p class="text-sm text-slate-500">O proprietário da obra será exibido aqui após a sincronização.</p></div>
+    </div>
+  </div>
+
+  <!-- Modal de Rejeição -->
+  <div id="rejectionModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <h3 class="font-extrabold text-xl text-slate-900">Solicitar revisão</h3>
+      <p class="text-sm text-slate-500 mt-1 mb-4">Registre o motivo para a equipe corrigir o RDO.</p>
+      <textarea id="rejectionReason" rows="4" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-rose-400" placeholder="Ex: incluir fotos da concretagem e ajustar o efetivo..."></textarea>
+      <div class="flex justify-end gap-2 pt-4"><button type="button" onclick="closeRejectionModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancelar</button><button type="button" onclick="confirmRejection()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold">Solicitar revisão</button></div>
+    </div>
+  </div>
+
+  <!-- Modal de Autenticação e Sincronização -->
+  <div id="authModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-start justify-between gap-4 mb-5">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.18em] text-amber-600 font-bold">RDO Pro Cloud</p>
+          <h3 class="font-extrabold text-xl text-slate-900 mt-1">Sincronize seus relatórios</h3>
+          <p id="authHelpText" class="text-sm text-slate-500 mt-1">Entre para acessar seus RDOs em qualquer dispositivo.</p>
+        </div>
+        <button type="button" onclick="closeAuthModal()" aria-label="Fechar autenticação" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="authError" class="hidden mb-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 p-3 text-xs" role="alert"></div>
+      <div id="authForm" class="space-y-3">
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-500">E-mail
+          <input id="authEmail" type="email" autocomplete="email" placeholder="voce@empresa.com" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-amber-400" />
+        </label>
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-500">Senha
+          <input id="authPassword" type="password" autocomplete="current-password" placeholder="Mínimo de 6 caracteres" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-amber-400" />
+        </label>
+        <div class="flex flex-col sm:flex-row gap-2 pt-2">
+          <button type="button" onclick="submitAuth('login')" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold">Entrar</button>
+          <button type="button" onclick="submitAuth('signup')" class="flex-1 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">Criar conta</button>
+        </div>
+        <p class="text-[11px] leading-relaxed text-slate-400 pt-1">A sincronização usa Supabase com políticas de segurança por usuário. Sem configuração, o app continua funcionando localmente.</p>
+      </div>
+      <div id="authLoggedIn" class="hidden space-y-3">
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800"><i class="fa-solid fa-circle-check mr-1"></i><span id="authUserEmail"></span></div>
+        <button type="button" onclick="signOutCloud()" class="w-full px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold">Sair da conta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Histórico de RDOs -->
+  <div id="historyModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 px-5 py-4 flex items-center justify-between text-white">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-folder-open text-amber-400"></i>
+          <h3 class="font-bold text-base">Histórico de Relatórios (RDOs Salvos)</h3>
+        </div>
+        <button type="button" onclick="closeHistoryModal()" aria-label="Fechar histórico" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-4 bg-white border-b border-slate-200 space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="historySearch" type="search" oninput="renderHistoryList()" placeholder="Buscar por obra, cliente ou RDO..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-amber-400" />
+          <button type="button" onclick="exportHistoryJSON()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"><i class="fa-solid fa-download mr-1"></i> JSON</button>
+          <button type="button" onclick="exportHistoryCSV()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"><i class="fa-solid fa-file-csv mr-1"></i> CSV</button>
+        </div>
+        <p class="text-[11px] text-slate-500">Pesquise e exporte uma cópia dos seus registros antes de trocar de computador.</p>
+      </div>
+
+      <div id="historyListContainer" class="p-5 overflow-y-auto flex-1 space-y-3 bg-slate-50">
+        <!-- Lista gerada via JS -->
+      </div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex justify-between items-center">
+        <span class="text-xs text-slate-500" id="historyCountLabel">0 registros encontrados</span>
+        <button type="button" onclick="closeHistoryModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition">
+          Fechar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmação Customizado (Substitui confirm/alert nativos) -->
+  <div id="confirmModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <h4 class="font-bold text-slate-900 text-base" id="confirmTitle">Confirmar Ação</h4>
+      </div>
+      <p class="text-sm text-slate-600 mb-6" id="confirmMessage">Tem certeza que deseja prosseguir?</p>
+      <div class="flex justify-end gap-2.5">
+        <button type="button" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+          Cancelar
+        </button>
+        <button type="button" id="confirmActionBtn" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Notificação -->
+  <div id="toastNotification" class="no-print fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 text-sm font-medium">
+      <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+      <span id="toastText">Ação concluída com sucesso!</span>
+    </div>
+  </div>
+
+  <!-- Listas de Sugestões (Datalists) -->
+  <datalist id="funcoesSugestoes">
+    <option value="Engenheiro Civil" />
+    <option value="Técnico em Edificações" />
+    <option value="Mestre de Obras" />
+    <option value="Encarregado de Obra" />
+    <option value="Pedreiro" />
+    <option value="Servente / Ajudante" />
+    <option value="Carpinteiro de Fôrma" />
+    <option value="Armador de Ferragem" />
+    <option value="Eletricista Predial" />
+    <option value="Encanador / Bombeiro Hidráulico" />
+    <option value="Operador de Máquinas" />
+    <option value="Técnico de Segurança (TST)" />
+    <option value="Almoxarife" />
+  </datalist>
+
+  <datalist id="equipamentosSugestoes">
+    <option value="Betoneira 400L" />
+    <option value="Grua Torre" />
+    <option value="Elevador Cremalheira" />
+    <option value="Retroescavadeira" />
+    <option value="Vibrador de Concreto" />
+    <option value="Serra Circular de Bancada" />
+    <option value="Compactador de Solo (Sapo)" />
+    <option value="Andaime Fachadeiro" />
+    <option value="Gerador de Energia" />
+    <option value="Bomba Lança de Concreto" />
+  </datalist>
+
+  <script>
+    // =========================================================================
+    // ESTADO DA APLICAÇÃO E CONSTANTES
+    // =========================================================================
+    const STORAGE_KEY = 'rdo_pro_registros_v1';
+    const DRAFT_KEY = 'rdo_pro_draft_v1';
+    const PROJECTS_KEY = 'rdo_pro_projects_v1';
+    const SYNC_QUEUE_KEY = 'rdo_pro_sync_queue_v1';
+    const TEMPLATES_KEY = 'rdo_pro_templates_v1';
+
+    const WEATHER_OPTIONS = [
+      { id: 'sol', label: 'Sol / Céu Claro', icon: 'fa-sun', color: 'text-amber-500', bg: 'bg-amber-50', border: 'border-amber-400' },
+      { id: 'nublado', label: 'Nublado', icon: 'fa-cloud-sun', color: 'text-slate-600', bg: 'bg-slate-100', border: 'border-slate-400' },
+      { id: 'chuva_fraca', label: 'Chuva Fraca', icon: 'fa-cloud-rain', color: 'text-sky-600', bg: 'bg-sky-50', border: 'border-sky-400' },
+      { id: 'chuva_forte', label: 'Chuva Forte / Impraticável', icon: 'fa-cloud-showers-heavy', color: 'text-indigo-700', bg: 'bg-indigo-50', border: 'border-indigo-500' }
+    ];
+
+    let state = {
+      id: null,
+      weather: {
+        manha: 'sol',
+        tarde: 'sol',
+        noite: 'nublado'
+      },
+      labor: [],
+      equipment: [],
+      activities: [],
+      materials: [],
+      photos: [],
+      projectId: null,
+      status: 'draft',
+      rejectionReason: '',
+      version: 1
+    };
+
+    let pendingConfirmCallback = null;
+    let autosaveTimer = null;
+    let supabaseClient = null;
+    let currentUser = null;
+    let hasUnsavedChanges = false;
+    let projects = [];
+    let pendingRejection = false;
+
+    // =========================================================================
+    // INICIALIZAÇÃO
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initEmptyForm();
+      updateHistoryBadge();
+      updateProgress();
+      loadLocalProjects();
+      renderProjectOptions();
+      updateDashboardMetrics();
+      updateNetworkStatus();
+      restoreDraftIfPresent();
+      initCloudAuth();
+      window.addEventListener('online', () => { updateNetworkStatus(); processSyncQueue(); });
+      window.addEventListener('offline', updateNetworkStatus);
+    });
+
+    window.addEventListener('beforeunload', event => {
+      if (!hasUnsavedChanges) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+
+    function initEmptyForm() {
+      state.id = 'rdo_' + Date.now();
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+
+      document.getElementById('obraNome').value = '';
+      document.getElementById('rdoNumero').value = getNextRdoNumber();
+      document.getElementById('rdoData').value = `${yyyy}-${mm}-${dd}`;
+      updateDayOfWeek();
+
+      document.getElementById('obraEndereco').value = '';
+      document.getElementById('obraCliente').value = '';
+      document.getElementById('obraEngenheiro').value = '';
+      document.getElementById('rdoTurno').value = 'Integral (07h - 17h)';
+      document.getElementById('climaObs').value = '';
+
+      state.weather = { manha: 'sol', tarde: 'sol', noite: 'nublado' };
+      state.projectId = null;
+      state.status = 'draft';
+      state.rejectionReason = '';
+      state.version = 1;
+      renderWeather();
+
+      // Linhas iniciais padrão para agilizar preenchimento
+      state.labor = [
+        { role: 'Mestre de Obras', type: 'Próprio', present: 1, absent: 0 },
+        { role: 'Pedreiro', type: 'Próprio', present: 0, absent: 0 },
+        { role: 'Servente / Ajudante', type: 'Próprio', present: 0, absent: 0 }
+      ];
+      renderLabor();
+
+      state.equipment = [
+        { name: 'Betoneira 400L', qty: 1, status: 'Operando', obs: '' }
+      ];
+      renderEquipment();
+
+      state.activities = [
+        { desc: '', sector: '', progress: '', status: 'Em andamento' }
+      ];
+      renderActivities();
+
+      state.materials = [];
+      renderMaterials();
+
+      document.getElementById('sstDds').checked = true;
+      document.getElementById('sstEpi').checked = true;
+      document.getElementById('sstEpc').checked = true;
+      document.getElementById('sstSemAcidentes').checked = true;
+      document.getElementById('sstTemaDds').value = '';
+      document.getElementById('ocorrenciasTexto').value = '';
+
+      state.photos = [];
+      renderPhotos();
+
+      document.getElementById('assElaboradoPor').value = '';
+      document.getElementById('assEngenheiro').value = '';
+      document.getElementById('assFiscalizacao').value = '';
+
+      syncHeaderPrint();
+      updateKPIs();
+      setSavedStatus(false);
+      hasUnsavedChanges = false;
+      renderProjectOptions();
+      updateWorkflowUI();
+      updateDashboardMetrics();
+    }
+
+    function getNextRdoNumber() {
+      const saved = getSavedRDOs();
+      if (saved.length === 0) return '001';
+      let maxNum = 0;
+      saved.forEach(item => {
+        const n = parseInt(item.rdoNumero, 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      });
+      return String(maxNum + 1).padStart(3, '0');
+    }
+
+    function getLocalProjects() {
+      try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) || '[]'); } catch (e) { return []; }
+    }
+
+    function loadLocalProjects() {
+      projects = getLocalProjects();
+    }
+
+    function renderProjectOptions() {
+      const select = document.getElementById('projectSelect');
+      if (!select) return;
+      select.innerHTML = `<option value="">Sem projeto selecionado</option>${projects.filter(p => p.status !== 'archived').map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}`;
+      select.value = state.projectId || '';
+    }
+
+    function openProjectModal() {
+      document.getElementById('projectName').value = '';
+      document.getElementById('projectClient').value = '';
+      document.getElementById('projectAddress').value = '';
+      document.getElementById('projectModal').classList.remove('hidden');
+    }
+
+    function closeProjectModal() {
+      document.getElementById('projectModal').classList.add('hidden');
+    }
+
+    async function saveProject() {
+      const name = document.getElementById('projectName').value.trim();
+      if (!name) return showToast('Informe o nome da obra.', true);
+      const project = { id: `project_${Date.now()}`, name, client_name: document.getElementById('projectClient').value.trim(), address: document.getElementById('projectAddress').value.trim(), status: 'active' };
+      projects.unshift(project);
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      if (supabaseClient && currentUser) {
+        const { data, error } = await supabaseClient.from('projects').insert({ owner_id: currentUser.id, name: project.name, client_name: project.client_name, address: project.address }).select().single();
+        if (!error && data) { project.id = data.id; projects[0] = project; localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); }
+        if (error) showToast('Obra criada localmente; sincronização pendente.', true);
+      }
+      renderProjectOptions();
+      selectProject(project.id);
+      closeProjectModal();
+      showToast('Obra criada e selecionada.');
+    }
+
+    async function openMembersModal() {
+      if (!state.projectId || !isUuid(state.projectId)) return showToast('Selecione uma obra sincronizada antes de gerenciar membros.', true);
+      const project = projects.find(item => item.id === state.projectId);
+      document.getElementById('membersProjectLabel').textContent = project ? project.name : 'Obra selecionada';
+      document.getElementById('membersModal').classList.remove('hidden');
+      await loadProjectMembers();
+    }
+
+    function closeMembersModal() { document.getElementById('membersModal').classList.add('hidden'); }
+
+    async function loadProjectMembers() {
+      const list = document.getElementById('membersList');
+      if (!supabaseClient || !currentUser) { list.innerHTML = '<p class="text-sm text-slate-500">Faça login para consultar membros sincronizados.</p>'; return; }
+      const { data, error } = await supabaseClient.from('project_members').select('user_id,role,created_at').eq('project_id', state.projectId);
+      if (error) { list.innerHTML = `<p class="text-sm text-rose-600">${escapeHtml(error.message)}</p>`; return; }
+      list.innerHTML = (data || []).map(member => `<div class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"><div><p class="text-xs font-bold text-slate-700">${escapeHtml(member.user_id === currentUser.id ? currentUser.email : `Usuário ${member.user_id.slice(0, 8)}`)}</p><p class="text-[11px] text-slate-500">Adicionado em ${new Date(member.created_at).toLocaleDateString('pt-BR')}</p></div><span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold">${escapeHtml(member.role)}</span></div>`).join('') || '<p class="text-sm text-slate-500">Nenhum membro encontrado.</p>';
+    }
+
+    async function addProjectMember() {
+      if (!supabaseClient || !currentUser) return showToast('Faça login para adicionar membros.', true);
+      if (!state.projectId || !isUuid(state.projectId)) return showToast('Selecione uma obra sincronizada.', true);
+      const email = document.getElementById('memberEmail').value.trim();
+      const role = document.getElementById('memberRole').value;
+      if (!email) return showToast('Informe o e-mail do membro.', true);
+      const { error } = await supabaseClient.rpc('invite_project_member', { p_project_id: state.projectId, p_email: email, p_role: role });
+      if (error) return showToast(error.message, true);
+      document.getElementById('memberEmail').value = '';
+      await loadProjectMembers();
+      showToast('Membro adicionado à obra.');
+    }
+
+    function selectProject(projectId) {
+      state.projectId = projectId || null;
+      const project = projects.find(item => item.id === projectId);
+      if (project) {
+        document.getElementById('obraNome').value = project.name || '';
+        document.getElementById('obraCliente').value = project.client_name || '';
+        document.getElementById('obraEndereco').value = project.address || '';
+      }
+      markUnsaved();
+    }
+
+    async function loadCloudProjects() {
+      if (!supabaseClient || !currentUser) return;
+      const { data, error } = await supabaseClient.from('projects').select('id,name,client_name,address,status,updated_at').order('updated_at', { ascending: false });
+      if (error) return;
+      const localById = new Map(projects.map(item => [item.id, item]));
+      (data || []).forEach(item => localById.set(item.id, { ...item, client_name: item.client_name || '', address: item.address || '' }));
+      projects = [...localById.values()];
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      renderProjectOptions();
+    }
+
+    function getLocalTemplates() {
+      try { return JSON.parse(localStorage.getItem(TEMPLATES_KEY) || '[]'); } catch (e) { return []; }
+    }
+
+    function saveCurrentAsTemplate() {
+      const template = { id: `template_${Date.now()}`, name: document.getElementById('obraNome').value.trim() || 'Modelo de obra', payload: { labor: state.labor, equipment: state.equipment, weather: state.weather, rdoTurno: document.getElementById('rdoTurno').value, climaObs: document.getElementById('climaObs').value } };
+      const list = getLocalTemplates().filter(item => item.name !== template.name);
+      list.unshift(template);
+      localStorage.setItem(TEMPLATES_KEY, JSON.stringify(list.slice(0, 10)));
+      document.getElementById('templateStatus').textContent = template.name;
+      showToast('Modelo salvo para reutilização.');
+    }
+
+    function applyLatestTemplate() {
+      const template = getLocalTemplates()[0];
+      if (!template) return showToast('Nenhum modelo salvo ainda.', true);
+      state.labor = JSON.parse(JSON.stringify(template.payload.labor || state.labor));
+      state.equipment = JSON.parse(JSON.stringify(template.payload.equipment || state.equipment));
+      state.weather = { ...(template.payload.weather || state.weather) };
+      document.getElementById('rdoTurno').value = template.payload.rdoTurno || document.getElementById('rdoTurno').value;
+      document.getElementById('climaObs').value = template.payload.climaObs || '';
+      renderLabor(); renderEquipment(); renderWeather(); markUnsaved();
+      document.getElementById('templateStatus').textContent = template.name;
+      showToast('Último modelo aplicado.');
+    }
+
+    function updateNetworkStatus() {
+      const online = navigator.onLine;
+      const target = document.getElementById('networkStatus');
+      if (target) target.innerHTML = online ? '<i class="fa-solid fa-circle text-emerald-400 mr-1"></i>Online' : '<i class="fa-solid fa-circle text-rose-400 mr-1"></i>Offline';
+    }
+
+    function updateDashboardMetrics() {
+      const list = getSavedRDOs();
+      const counts = { total: list.length, pending: 0, approved: 0, rejected: 0 };
+      list.forEach(item => {
+        const status = item.status || 'draft';
+        if (status === 'approved') counts.approved++;
+        else if (status === 'rejected') counts.rejected++;
+        else if (status !== 'draft') counts.pending++;
+      });
+      const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+      set('dashboardTotal', counts.total); set('dashboardPending', `${counts.pending} pendentes`); set('dashboardApproved', counts.approved); set('dashboardRejected', counts.rejected);
+      const lastTemplate = getLocalTemplates()[0];
+      set('templateStatus', lastTemplate?.name || 'nenhum');
+    }
+
+    function workflowLabel(status) {
+      return { draft: 'Rascunho', submitted: 'Aguardando aprovação', approved: 'Aprovado', rejected: 'Revisão solicitada' }[status] || 'Rascunho';
+    }
+
+    function updateWorkflowUI() {
+      const badge = document.getElementById('workflowStatusBadge');
+      const button = document.getElementById('workflowActionButton');
+      const rejectButton = document.getElementById('rejectWorkflowButton');
+      if (!badge || !button) return;
+      const status = state.status || 'draft';
+      badge.textContent = workflowLabel(status);
+      badge.className = `flex-1 px-3 py-2.5 rounded-xl border text-xs font-bold ${status === 'approved' ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200' : status === 'rejected' ? 'bg-rose-500/15 border-rose-400/30 text-rose-200' : status === 'submitted' ? 'bg-sky-500/15 border-sky-400/30 text-sky-200' : 'bg-amber-500/15 border-amber-400/30 text-amber-200'}`;
+      button.textContent = status === 'draft' || status === 'rejected' ? 'Enviar' : status === 'submitted' ? 'Aprovar' : 'Reabrir';
+      button.classList.toggle('hidden', status === 'approved' && !currentUser);
+      if (rejectButton) rejectButton.classList.toggle('hidden', status !== 'submitted');
+    }
+
+    async function advanceWorkflow() {
+      const status = state.status || 'draft';
+      if (status === 'draft' || status === 'rejected') {
+        const errors = validateRDO(collectFormData(), true);
+        if (errors.length) return showValidation(errors);
+        state.status = 'submitted';
+        state.submittedAt = new Date().toISOString();
+        showToast('RDO enviado para aprovação.');
+      } else if (status === 'submitted') {
+        state.status = 'approved';
+        state.approvedAt = new Date().toISOString();
+        state.approvedBy = currentUser?.id || null;
+        showToast('RDO aprovado.');
+      } else {
+        state.status = 'draft';
+        showToast('RDO reaberto para edição.');
+      }
+      updateWorkflowUI(); markUnsaved(); await saveCurrentRDO(); updateDashboardMetrics();
+    }
+
+    function closeRejectionModal() { document.getElementById('rejectionModal').classList.add('hidden'); }
+
+    function openRejectionModal() { document.getElementById('rejectionReason').value = ''; document.getElementById('rejectionModal').classList.remove('hidden'); }
+
+    async function confirmRejection() {
+      state.status = 'rejected';
+      state.rejectionReason = document.getElementById('rejectionReason').value.trim();
+      closeRejectionModal(); updateWorkflowUI(); markUnsaved(); await saveCurrentRDO(); updateDashboardMetrics();
+    }
+
+    function updateProgress() {
+      const required = ['obraNome', 'rdoNumero', 'rdoData', 'obraEndereco', 'obraCliente', 'obraEngenheiro'];
+      const filled = required.filter(id => String(document.getElementById(id)?.value || '').trim()).length;
+      const activityDone = state.activities.some(a => String(a.desc || '').trim() || String(a.sector || '').trim());
+      const score = Math.min(100, Math.round(((filled + (activityDone ? 1 : 0)) / (required.length + 1)) * 100));
+      const bar = document.getElementById('progressBar');
+      const label = document.getElementById('progressLabel');
+      if (bar) bar.style.width = `${score}%`;
+      if (label) label.textContent = `${score}% preenchido`;
+    }
+
+    function getDraft() {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function autosaveDraft() {
+      const draft = collectFormData();
+      draft.savedAt = new Date().toISOString();
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        const label = document.getElementById('autosaveLabel');
+        if (label) label.textContent = `Rascunho salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      } catch (err) {
+        showToast('Não foi possível salvar o rascunho local.', true);
+      }
+    }
+
+    function scheduleAutosave() {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(autosaveDraft, 800);
+    }
+
+    function restoreDraftIfPresent() {
+      const draft = getDraft();
+      if (!draft || !draft.savedAt) return;
+      const age = Date.now() - new Date(draft.savedAt).getTime();
+      if (age > 1000 * 60 * 60 * 24 * 7) {
+        localStorage.removeItem(DRAFT_KEY);
+        return;
+      }
+      if (!draft.obraNome && !draft.obraEndereco && !(draft.activities || []).some(a => a.desc || a.sector)) return;
+      openConfirmModal(
+        'Recuperar rascunho',
+        `Encontramos um rascunho salvo em ${new Date(draft.savedAt).toLocaleString('pt-BR')}. Deseja recuperá-lo?`,
+        () => {
+          applyRDOData(draft);
+          hasUnsavedChanges = true;
+          setSavedStatus(false);
+          showToast('Rascunho recuperado com sucesso.');
+        }
+      );
+    }
+
+    // =========================================================================
+    // DATA, DIA DA SEMANA E CABEÇALHO DE IMPRESSÃO
+    // =========================================================================
+    function updateDayOfWeek() {
+      const dateInput = document.getElementById('rdoData').value;
+      const dayOutput = document.getElementById('rdoDiaSemana');
+      if (!dateInput) {
+        dayOutput.value = '';
+        return;
+      }
+      const [year, month, day] = dateInput.split('-').map(Number);
+      const dateObj = new Date(year, month - 1, day);
+      const dias = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+      dayOutput.value = dias[dateObj.getDay()];
+      syncHeaderPrint();
+    }
+
+    function syncHeaderPrint() {
+      const num = document.getElementById('rdoNumero').value || '001';
+      const dateVal = document.getElementById('rdoData').value;
+      const dia = document.getElementById('rdoDiaSemana').value;
+      let formattedDate = '--/--/----';
+      if (dateVal) {
+        const [y, m, d] = dateVal.split('-');
+        formattedDate = `${d}/${m}/${y} (${dia})`;
+      }
+      document.getElementById('printHeaderNumber').textContent = `RDO #${num}`;
+      document.getElementById('printHeaderDate').textContent = formattedDate;
+    }
+
+    // =========================================================================
+    // SEÇÃO 02: CONDIÇÕES CLIMÁTICAS
+    // =========================================================================
+    function renderWeather() {
+      const periods = [
+        { key: 'manha', title: 'Manhã (07h - 12h)', icon: 'fa-mug-hot' },
+        { key: 'tarde', title: 'Tarde (13h - 18h)', icon: 'fa-sun' },
+        { key: 'noite', title: 'Noite (Após 18h)', icon: 'fa-moon' }
+      ];
+
+      const container = document.getElementById('weatherGrid');
+      container.innerHTML = periods.map(p => {
+        const currentVal = state.weather[p.key];
+        const buttonsHtml = WEATHER_OPTIONS.map(opt => {
+          const isSelected = currentVal === opt.id;
+          const activeClasses = isSelected
+            ? `${opt.bg} ${opt.border} ring-2 ring-amber-400/50 font-bold text-slate-900`
+            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50';
+
+          return `
+            <button type="button" onclick="selectWeather('${p.key}', '${opt.id}')"
+              class="flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs transition text-left ${activeClasses}">
+              <i class="fa-solid ${opt.icon} ${opt.color} w-4 text-center"></i>
+              <span class="truncate">${opt.label}</span>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 mb-2.5">
+              <i class="fa-solid ${p.icon} text-amber-500"></i>
+              <span>${p.title}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${buttonsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      updateKPIs();
+    }
+
+    function selectWeather(period, optionId) {
+      state.weather[period] = optionId;
+      renderWeather();
+      markUnsaved();
+    }
+
+    // =========================================================================
+    // SEÇÃO 03: EFETIVO DE MÃO DE OBRA
+    // =========================================================================
+    function renderLabor() {
+      const tbody = document.getElementById('laborTableBody');
+      if (state.labor.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-xs text-slate-400">Nenhuma função registrada. Clique em "Adicionar Função".</td></tr>`;
+        updateLaborTotals();
+        return;
+      }
+
+      tbody.innerHTML = state.labor.map((row, idx) => {
+        const present = parseInt(row.present, 10) || 0;
+        const absent = parseInt(row.absent, 10) || 0;
+        const subtotal = present + absent;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2 px-2">
+              <input type="text" list="funcoesSugestoes" value="${escapeHtml(row.role)}" placeholder="Ex: Pedreiro"
+                onchange="updateLaborField(${idx}, 'role', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-sm font-medium" />
+            </td>
+            <td class="py-2 px-2">
+              <select onchange="updateLaborField(${idx}, 'type', this.value)"
+                class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-xs font-medium">
+                <option value="Próprio" ${row.type === 'Próprio' ? 'selected' : ''}>Próprio</option>
+                <option value="Terceirizado" ${row.type === 'Terceirizado' ? 'selected' : ''}>Terceirizado</option>
+                <option value="Empreiteiro" ${row.type === 'Empreiteiro' ? 'selected' : ''}>Empreiteiro</option>
+              </select>
+            </td>
+            <td class="py-2 px-2">
+              <input type="number" min="0" value="${present}"
+                oninput="updateLaborField(${idx}, 'present', this.value)"
+                class="w-full text-center px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none font-mono font-bold text-emerald-700" />
+            </td>
+            <td class="py-2 px-2">
+              <input type="number" min="0" value="${absent}"
+                oninput="updateLaborField(${idx}, 'absent', this.value)"
+                class="w-full text-center px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none font-mono font-semibold text-rose-600" />
+            </td>
+            <td class="py-2 px-2 text-right font-mono font-bold text-slate-700">
+              ${subtotal}
+            </td>
+            <td class="py-2 px-2 text-center no-print">
+              <button type="button" onclick="removeLaborRow(${idx})" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remover linha">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      updateLaborTotals();
+    }
+
+    function addLaborRow() {
+      state.labor.push({ role: '', type: 'Próprio', present: 1, absent: 0 });
+      renderLabor();
+      markUnsaved();
+    }
+
+    function removeLaborRow(idx) {
+      state.labor.splice(idx, 1);
+      renderLabor();
+      markUnsaved();
+    }
+
+    function updateLaborField(idx, field, value) {
+      if (field === 'present' || field === 'absent') {
+        state.labor[idx][field] = Math.max(0, parseInt(value, 10) || 0);
+        renderLabor();
+      } else {
+        state.labor[idx][field] = value;
+      }
+      markUnsaved();
+    }
+
+    function updateLaborTotals() {
+      let totalPresent = 0;
+      let totalAbsent = 0;
+      state.labor.forEach(r => {
+        totalPresent += (parseInt(r.present, 10) || 0);
+        totalAbsent += (parseInt(r.absent, 10) || 0);
+      });
+
+      document.getElementById('totalPresentes').textContent = totalPresent;
+      document.getElementById('totalFaltas').textContent = totalAbsent;
+      document.getElementById('totalPrevisto').textContent = totalPresent + totalAbsent;
+      updateKPIs();
+    }
+
+    // =========================================================================
+    // SEÇÃO 04: EQUIPAMENTOS E MÁQUINAS
+    // =========================================================================
+    function renderEquipment() {
+      const tbody = document.getElementById('equipmentTableBody');
+      if (state.equipment.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-xs text-slate-400">Nenhum equipamento registrado. Clique em "Adicionar Equipamento".</td></tr>`;
+        updateKPIs();
+        return;
+      }
+
+      tbody.innerHTML = state.equipment.map((item, idx) => {
+        const statusColor = item.status === 'Operando'
+          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+          : item.status === 'Em Manutenção'
+            ? 'text-rose-700 bg-rose-50 border-rose-200'
+            : 'text-amber-700 bg-amber-50 border-amber-200';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2 px-2">
+              <input type="text" list="equipamentosSugestoes" value="${escapeHtml(item.name)}" placeholder="Ex: Betoneira 400L"
+                onchange="updateEquipmentField(${idx}, 'name', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-sm font-medium" />
+            </td>
+            <td class="py-2 px-2">
+              <input type="number" min="1" value="${item.qty}"
+                oninput="updateEquipmentField(${idx}, 'qty', this.value)"
+                class="w-full text-center px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none font-mono font-bold" />
+            </td>
+            <td class="py-2 px-2">
+              <select onchange="updateEquipmentField(${idx}, 'status', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold outline-none ${statusColor}">
+                <option value="Operando" ${item.status === 'Operando' ? 'selected' : ''}>Operando</option>
+                <option value="Ocioso / Parado" ${item.status === 'Ocioso / Parado' ? 'selected' : ''}>Ocioso / Parado</option>
+                <option value="Em Manutenção" ${item.status === 'Em Manutenção' ? 'selected' : ''}>Em Manutenção</option>
+              </select>
+            </td>
+            <td class="py-2 px-2">
+              <input type="text" value="${escapeHtml(item.obs)}" placeholder="Ex: Central de argamassa / Térreo"
+                onchange="updateEquipmentField(${idx}, 'obs', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-xs" />
+            </td>
+            <td class="py-2 px-2 text-center no-print">
+              <button type="button" onclick="removeEquipmentRow(${idx})" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remover">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      updateKPIs();
+    }
+
+    function addEquipmentRow() {
+      state.equipment.push({ name: '', qty: 1, status: 'Operando', obs: '' });
+      renderEquipment();
+      markUnsaved();
+    }
+
+    function removeEquipmentRow(idx) {
+      state.equipment.splice(idx, 1);
+      renderEquipment();
+      markUnsaved();
+    }
+
+    function updateEquipmentField(idx, field, value) {
+      if (field === 'qty') {
+        state.equipment[idx][field] = Math.max(1, parseInt(value, 10) || 1);
+      } else {
+        state.equipment[idx][field] = value;
+      }
+      renderEquipment();
+      markUnsaved();
+    }
+
+    // =========================================================================
+    // SEÇÃO 05: ATIVIDADES EXECUTADAS & FRENTES DE SERVIÇO
+    // =========================================================================
+    function renderActivities() {
+      const container = document.getElementById('activitiesList');
+      if (state.activities.length === 0) {
+        container.innerHTML = `<div class="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">Nenhuma atividade registrada. Clique em "Nova Atividade".</div>`;
+        updateKPIs();
+        return;
+      }
+
+      container.innerHTML = state.activities.map((act, idx) => {
+        const badgeStyle = act.status === 'Concluído'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : act.status === 'Aguardando material/projeto'
+            ? 'bg-rose-50 text-rose-700 border-rose-200'
+            : 'bg-sky-50 text-sky-700 border-sky-200';
+
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 transition grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+            <div class="md:col-span-5">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Descrição do Serviço Executado</label>
+              <input type="text" value="${escapeHtml(act.desc)}" placeholder="Ex: Alvenaria de vedação em bloco cerâmico 14x19x29"
+                onchange="updateActivityField(${idx}, 'desc', this.value)"
+                class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-sm font-medium" />
+            </div>
+
+            <div class="md:col-span-3">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Setor / Pavimento / Bloco</label>
+              <input type="text" value="${escapeHtml(act.sector)}" placeholder="Ex: Torre A — 4º Pavimento"
+                onchange="updateActivityField(${idx}, 'sector', this.value)"
+                class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-xs font-medium" />
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Avanço / Volume</label>
+              <input type="text" value="${escapeHtml(act.progress)}" placeholder="Ex: 45 m² (60%)"
+                onchange="updateActivityField(${idx}, 'progress', this.value)"
+                class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-xs font-mono font-semibold" />
+            </div>
+
+            <div class="md:col-span-2 flex items-end gap-1.5">
+              <div class="flex-1">
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status</label>
+                <select onchange="updateActivityField(${idx}, 'status', this.value)"
+                  class="w-full px-2 py-2 rounded-lg border text-xs font-bold outline-none ${badgeStyle}">
+                  <option value="Em andamento" ${act.status === 'Em andamento' ? 'selected' : ''}>Em andamento</option>
+                  <option value="Concluído" ${act.status === 'Concluído' ? 'selected' : ''}>Concluído</option>
+                  <option value="Aguardando material/projeto" ${act.status === 'Aguardando material/projeto' ? 'selected' : ''}>Aguardando mat./proj.</option>
+                </select>
+              </div>
+              <button type="button" onclick="removeActivityRow(${idx})" class="no-print p-2 mb-0.5 text-slate-400 hover:text-rose-600 transition" title="Excluir atividade">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      updateKPIs();
+    }
+
+    function addActivityRow() {
+      state.activities.push({ desc: '', sector: '', progress: '', status: 'Em andamento' });
+      renderActivities();
+      markUnsaved();
+    }
+
+    function removeActivityRow(idx) {
+      state.activities.splice(idx, 1);
+      renderActivities();
+      markUnsaved();
+    }
+
+    function updateActivityField(idx, field, value) {
+      state.activities[idx][field] = value;
+      renderActivities();
+      markUnsaved();
+    }
+
+    // =========================================================================
+    // SEÇÃO 06: CONTROLE DE MATERIAIS E INSUMOS
+    // =========================================================================
+    function renderMaterials() {
+      const tbody = document.getElementById('materialTableBody');
+      if (state.materials.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-xs text-slate-400">Nenhum recebimento ou consumo crítico registrado hoje.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.materials.map((mat, idx) => {
+        const checkStyle = mat.check === 'Aprovado / Conforme'
+          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+          : mat.check === 'Com Ressalva'
+            ? 'text-amber-700 bg-amber-50 border-amber-200'
+            : 'text-rose-700 bg-rose-50 border-rose-200';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2 px-2">
+              <input type="text" value="${escapeHtml(mat.name)}" placeholder="Ex: Concreto Usinado FCK 30 MPa"
+                onchange="updateMaterialField(${idx}, 'name', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-sm font-medium" />
+            </td>
+            <td class="py-2 px-2">
+              <input type="text" value="${escapeHtml(mat.qty)}" placeholder="Ex: 24 m³"
+                onchange="updateMaterialField(${idx}, 'qty', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-xs font-mono font-bold" />
+            </td>
+            <td class="py-2 px-2">
+              <input type="text" value="${escapeHtml(mat.supplier)}" placeholder="Ex: Polimix / NF 48920"
+                onchange="updateMaterialField(${idx}, 'supplier', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-amber-500 outline-none text-xs" />
+            </td>
+            <td class="py-2 px-2">
+              <select onchange="updateMaterialField(${idx}, 'check', this.value)"
+                class="w-full px-2 py-1.5 rounded-lg border text-xs font-bold outline-none ${checkStyle}">
+                <option value="Aprovado / Conforme" ${mat.check === 'Aprovado / Conforme' ? 'selected' : ''}>Aprovado / Conforme</option>
+                <option value="Com Ressalva" ${mat.check === 'Com Ressalva' ? 'selected' : ''}>Com Ressalva</option>
+                <option value="Recusado" ${mat.check === 'Recusado' ? 'selected' : ''}>Recusado</option>
+              </select>
+            </td>
+            <td class="py-2 px-2 text-center no-print">
+              <button type="button" onclick="removeMaterialRow(${idx})" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remover">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function addMaterialRow() {
+      state.materials.push({ name: '', qty: '', supplier: '', check: 'Aprovado / Conforme' });
+      renderMaterials();
+      markUnsaved();
+    }
+
+    function removeMaterialRow(idx) {
+      state.materials.splice(idx, 1);
+      renderMaterials();
+      markUnsaved();
+    }
+
+    function updateMaterialField(idx, field, value) {
+      state.materials[idx][field] = value;
+      renderMaterials();
+      markUnsaved();
+    }
+
+    // =========================================================================
+    // SEÇÃO 08: REGISTRO FOTOGRÁFICO (COM COMPRESSÃO PARA LOCALSTORAGE)
+    // =========================================================================
+    function handlePhotoUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      files.forEach(file => {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          compressImage(e.target.result, 900, 0.78, (compressedDataUrl) => {
+            state.photos.push({
+              src: compressedDataUrl,
+              caption: ''
+            });
+            renderPhotos();
+            markUnsaved();
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+
+      event.target.value = '';
+    }
+
+    function compressImage(dataUrl, maxWidth, quality, callback) {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        callback(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = dataUrl;
+    }
+
+    function renderPhotos() {
+      const emptyState = document.getElementById('photoEmptyState');
+      const grid = document.getElementById('photoGrid');
+
+      if (state.photos.length === 0) {
+        emptyState.classList.remove('hidden');
+        grid.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      grid.classList.remove('hidden');
+
+      grid.innerHTML = state.photos.map((photo, idx) => `
+        <div class="photo-card rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex flex-col shadow-sm">
+          <div class="relative aspect-video bg-slate-200 overflow-hidden">
+            <img src="${photo.src}" alt="Registro fotográfico ${idx + 1}" class="w-full h-full object-cover" />
+            <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-mono font-bold">
+              FOTO #${String(idx + 1).padStart(2, '0')}
+            </span>
+            <button type="button" onclick="removePhoto(${idx})"
+              class="no-print absolute top-2 right-2 w-7 h-7 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs flex items-center justify-center shadow transition"
+              title="Remover foto">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+          <div class="p-2.5 bg-white flex-1">
+            <input type="text" value="${escapeHtml(photo.caption)}" placeholder="Legenda técnica (Ex: Armação da laje do 3º pav.)"
+              onchange="updatePhotoCaption(${idx}, this.value)"
+              class="w-full text-xs font-medium text-slate-700 bg-transparent border-b border-transparent focus:border-amber-500 outline-none py-1" />
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updatePhotoCaption(idx, val) {
+      state.photos[idx].caption = val;
+      markUnsaved();
+    }
+
+    function removePhoto(idx) {
+      state.photos.splice(idx, 1);
+      renderPhotos();
+      markUnsaved();
+    }
+
+    // =========================================================================
+    // ATUALIZAÇÃO DOS INDICADORES SUPERIORES (KPIs)
+    // =========================================================================
+    function updateKPIs() {
+      // 1. Efetivo
+      let present = 0;
+      let absent = 0;
+      state.labor.forEach(l => {
+        present += (parseInt(l.present, 10) || 0);
+        absent += (parseInt(l.absent, 10) || 0);
+      });
+      document.getElementById('kpiEfetivo').textContent = present;
+      document.getElementById('kpiFaltas').textContent = absent === 1 ? '1 ausência registrada' : `${absent} ausências registradas`;
+
+      // 2. Equipamentos
+      let totalEquip = 0;
+      let activeEquip = 0;
+      state.equipment.forEach(eq => {
+        const q = parseInt(eq.qty, 10) || 0;
+        totalEquip += q;
+        if (eq.status === 'Operando') activeEquip += q;
+      });
+      document.getElementById('kpiEquipamentos').textContent = activeEquip;
+      document.getElementById('kpiEquipTotal').textContent = `/ ${totalEquip} unid.`;
+      const pct = totalEquip > 0 ? Math.round((activeEquip / totalEquip) * 100) : 100;
+      document.getElementById('kpiEquipStatus').textContent = `${pct}% operacionais`;
+
+      // 3. Atividades
+      const validActs = state.activities.filter(a => a.desc.trim() !== '' || a.sector.trim() !== '');
+      const doneActs = validActs.filter(a => a.status === 'Concluído').length;
+      document.getElementById('kpiAtividades').textContent = validActs.length;
+      document.getElementById('kpiConcluidas').textContent = `${doneActs} concluída(s) hoje`;
+
+      // 4. Clima Predominante (Prioriza severidade entre Manhã e Tarde)
+      const severity = { chuva_forte: 4, chuva_fraca: 3, nublado: 2, sol: 1 };
+      const m = state.weather.manha;
+      const t = state.weather.tarde;
+      const dominantId = severity[m] >= severity[t] ? m : t;
+      const opt = WEATHER_OPTIONS.find(o => o.id === dominantId) || WEATHER_OPTIONS[0];
+
+      document.getElementById('kpiClimaTexto').textContent = opt.label;
+      const turnoShort = document.getElementById('rdoTurno').value.split(' ')[0];
+      document.getElementById('kpiClimaSub').textContent = `Turno ${turnoShort}`;
+      const iconBox = document.getElementById('kpiClimaIconBox');
+      iconBox.className = `w-11 h-11 rounded-xl ${opt.bg} ${opt.color} flex items-center justify-center text-xl border border-slate-200`;
+      document.getElementById('kpiClimaIcon').className = `fa-solid ${opt.icon}`;
+    }
+
+    // =========================================================================
+    // PERSISTÊNCIA (LOCALSTORAGE) E HISTÓRICO
+    // =========================================================================
+    function getSavedRDOs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function collectFormData() {
+      return {
+        id: state.id || ('rdo_' + Date.now()),
+        updatedAt: new Date().toISOString(),
+        projectId: state.projectId || null,
+        status: state.status || 'draft',
+        rejectionReason: state.rejectionReason || '',
+        submittedAt: state.submittedAt || null,
+        approvedAt: state.approvedAt || null,
+        approvedBy: state.approvedBy || null,
+        version: state.version || 1,
+        obraNome: document.getElementById('obraNome').value.trim(),
+        rdoNumero: document.getElementById('rdoNumero').value.trim() || '001',
+        rdoData: document.getElementById('rdoData').value,
+        rdoDiaSemana: document.getElementById('rdoDiaSemana').value,
+        obraEndereco: document.getElementById('obraEndereco').value.trim(),
+        obraCliente: document.getElementById('obraCliente').value.trim(),
+        obraEngenheiro: document.getElementById('obraEngenheiro').value.trim(),
+        rdoTurno: document.getElementById('rdoTurno').value,
+        weather: { ...state.weather },
+        climaObs: document.getElementById('climaObs').value.trim(),
+        labor: JSON.parse(JSON.stringify(state.labor)),
+        equipment: JSON.parse(JSON.stringify(state.equipment)),
+        activities: JSON.parse(JSON.stringify(state.activities)),
+        materials: JSON.parse(JSON.stringify(state.materials)),
+        sst: {
+          dds: document.getElementById('sstDds').checked,
+          epi: document.getElementById('sstEpi').checked,
+          epc: document.getElementById('sstEpc').checked,
+          semAcidentes: document.getElementById('sstSemAcidentes').checked,
+          temaDds: document.getElementById('sstTemaDds').value.trim()
+        },
+        ocorrenciasTexto: document.getElementById('ocorrenciasTexto').value.trim(),
+        photos: JSON.parse(JSON.stringify(state.photos)),
+        signatures: {
+          elaboradoPor: document.getElementById('assElaboradoPor').value.trim(),
+          engenheiro: document.getElementById('assEngenheiro').value.trim(),
+          fiscalizacao: document.getElementById('assFiscalizacao').value.trim()
+        }
+      };
+    }
+
+    function validateRDO(data, strict = false) {
+      const errors = [];
+      const required = [
+        ['obraNome', 'Nome da obra / empreendimento'],
+        ['rdoNumero', 'Número do RDO'],
+        ['rdoData', 'Data do RDO']
+      ];
+      required.forEach(([key, label]) => {
+        if (!String(data[key] || '').trim()) errors.push(label);
+      });
+
+      if (strict) {
+        [['obraCliente', 'Contratante / cliente'], ['obraEngenheiro', 'Responsável técnico (CREA)'],
+          ['signatures.elaboradoPor', 'Elaborado por'], ['signatures.engenheiro', 'Engenheiro responsável'],
+          ['signatures.fiscalizacao', 'Fiscalização / cliente']].forEach(([path, label]) => {
+            const value = path.split('.').reduce((obj, key) => obj?.[key], data);
+            if (!String(value || '').trim()) errors.push(label);
+          });
+      }
+
+      const entry = document.getElementById('horaEntrada')?.value;
+      const intervalStart = document.getElementById('horaIntervaloInicio')?.value;
+      const intervalEnd = document.getElementById('horaIntervaloFim')?.value;
+      const exit = document.getElementById('horaSaida')?.value;
+      const toMinutes = value => {
+        if (!value || !value.includes(':')) return null;
+        const [h, m] = value.split(':').map(Number);
+        return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+      };
+      const times = [entry, intervalStart, intervalEnd, exit].map(toMinutes);
+      if (times.every(t => t !== null) && !(times[0] < times[1] && times[1] < times[2] && times[2] <= times[3])) {
+        errors.push('Horários do turno em ordem válida');
+      }
+
+      return errors;
+    }
+
+    function showValidation(errors) {
+      const panel = document.getElementById('validationPanel');
+      if (!panel) return;
+      if (!errors.length) {
+        panel.classList.add('hidden');
+        panel.innerHTML = '';
+        return;
+      }
+      panel.innerHTML = `<strong class="block mb-1">Revise antes de continuar:</strong><ul class="list-disc pl-5 space-y-0.5">${errors.map(escapeHtml).map(error => `<li>${error}</li>`).join('')}</ul>`;
+      panel.classList.remove('hidden');
+      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function saveCurrentRDO() {
+      const data = collectFormData();
+      const errors = validateRDO(data);
+      showValidation(errors);
+      if (errors.length) {
+        showToast('Preencha os campos obrigatórios antes de salvar.', true);
+        return;
+      }
+
+      const list = getSavedRDOs();
+      const existingIndex = list.findIndex(item => item.id === data.id);
+
+      try {
+        if (existingIndex >= 0) {
+          list[existingIndex] = data;
+        } else {
+          list.unshift(data);
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        localStorage.removeItem(DRAFT_KEY);
+        hasUnsavedChanges = false;
+        setSavedStatus(true);
+        updateHistoryBadge();
+        updateDashboardMetrics();
+        showValidation([]);
+        const cloudResult = await syncRDOToCloud(data);
+        if (cloudResult?.error) {
+          enqueueSync(data);
+          showToast(`RDO salvo localmente. Nuvem: ${cloudResult.error}`, true);
+        } else {
+          showToast(currentUser ? `RDO #${data.rdoNumero} salvo e sincronizado!` : `RDO #${data.rdoNumero} salvo com sucesso!`);
+        }
+      } catch (err) {
+        showToast('Limite de armazenamento atingido. Remova fotos antigas ou RDOs antigos.', true);
+      }
+    }
+
+    function loadRDOById(id) {
+      const list = getSavedRDOs();
+      const item = list.find(r => r.id === id);
+      if (!item) return;
+
+      applyRDOData(item);
+      closeHistoryModal();
+      showToast(`RDO #${item.rdoNumero} carregado para edição.`);
+    }
+
+    function applyRDOData(item) {
+      if (!item) return;
+
+      state.id = item.id;
+      state.projectId = item.projectId || null;
+      state.status = item.status || 'draft';
+      state.rejectionReason = item.rejectionReason || '';
+      state.submittedAt = item.submittedAt || null;
+      state.approvedAt = item.approvedAt || null;
+      state.approvedBy = item.approvedBy || null;
+      state.version = item.version || 1;
+      document.getElementById('obraNome').value = item.obraNome || '';
+      document.getElementById('rdoNumero').value = item.rdoNumero || '001';
+      document.getElementById('rdoData').value = item.rdoData || '';
+      updateDayOfWeek();
+
+      document.getElementById('obraEndereco').value = item.obraEndereco || '';
+      document.getElementById('obraCliente').value = item.obraCliente || '';
+      document.getElementById('obraEngenheiro').value = item.obraEngenheiro || '';
+      document.getElementById('rdoTurno').value = item.rdoTurno || 'Integral (07h - 17h)';
+      document.getElementById('climaObs').value = item.climaObs || '';
+
+      state.weather = item.weather || { manha: 'sol', tarde: 'sol', noite: 'nublado' };
+      renderWeather();
+
+      state.labor = item.labor || [];
+      renderLabor();
+
+      state.equipment = item.equipment || [];
+      renderEquipment();
+
+      state.activities = item.activities || [];
+      renderActivities();
+
+      state.materials = item.materials || [];
+      renderMaterials();
+
+      const sst = item.sst || {};
+      document.getElementById('sstDds').checked = !!sst.dds;
+      document.getElementById('sstEpi').checked = !!sst.epi;
+      document.getElementById('sstEpc').checked = !!sst.epc;
+      document.getElementById('sstSemAcidentes').checked = !!sst.semAcidentes;
+      document.getElementById('sstTemaDds').value = sst.temaDds || '';
+      document.getElementById('ocorrenciasTexto').value = item.ocorrenciasTexto || '';
+
+      state.photos = item.photos || [];
+      renderPhotos();
+
+      const sig = item.signatures || {};
+      document.getElementById('assElaboradoPor').value = sig.elaboradoPor || '';
+      document.getElementById('assEngenheiro').value = sig.engenheiro || '';
+      document.getElementById('assFiscalizacao').value = sig.fiscalizacao || '';
+
+      syncHeaderPrint();
+      updateKPIs();
+      updateProgress();
+      renderProjectOptions();
+      updateWorkflowUI();
+      updateDashboardMetrics();
+      setSavedStatus(true);
+      hasUnsavedChanges = false;
+      showValidation([]);
+    }
+
+    function deleteRDOById(id) {
+      openConfirmModal(
+        'Excluir Relatório',
+        'Deseja realmente excluir este RDO permanentemente do histórico?',
+        () => {
+          const list = getSavedRDOs().filter(r => r.id !== id);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+          deleteRDOFromCloud(id);
+          updateHistoryBadge();
+          updateDashboardMetrics();
+          renderHistoryList();
+          showToast('Relatório excluído do histórico.');
+        }
+      );
+    }
+
+    function createNewRDO() {
+      openConfirmModal(
+        'Novo Relatório em Branco',
+        'Deseja iniciar um novo RDO em branco? Certifique-se de ter salvo o relatório atual caso precise dele.',
+        () => {
+          localStorage.removeItem(DRAFT_KEY);
+          initEmptyForm();
+          showToast('Novo formulário de RDO iniciado.');
+        }
+      );
+    }
+
+    function setSavedStatus(saved) {
+      const badge = document.getElementById('statusSalvoBadge');
+      if (saved) {
+        badge.textContent = 'Salvo no histórico';
+        badge.className = 'text-xs font-mono text-emerald-400 font-semibold';
+      } else {
+        badge.textContent = 'Alterações não salvas';
+        badge.className = 'text-xs font-mono text-amber-400 font-semibold';
+      }
+    }
+
+    function markUnsaved() {
+      hasUnsavedChanges = true;
+      setSavedStatus(false);
+      updateProgress();
+      scheduleAutosave();
+    }
+
+    function updateHistoryBadge() {
+      const count = getSavedRDOs().length;
+      document.getElementById('historyBadge').textContent = count;
+    }
+
+    // =========================================================================
+    // MODAL DE HISTÓRICO
+    // =========================================================================
+    function openHistoryModal() {
+      renderHistoryList();
+      document.getElementById('historyModal').classList.remove('hidden');
+    }
+
+    function closeHistoryModal() {
+      document.getElementById('historyModal').classList.add('hidden');
+    }
+
+    function renderHistoryList() {
+      const all = getSavedRDOs();
+      const query = String(document.getElementById('historySearch')?.value || '').trim().toLowerCase();
+      const list = query
+        ? all.filter(item => [item.obraNome, item.obraCliente, item.obraEngenheiro, item.rdoNumero].some(value => String(value || '').toLowerCase().includes(query)))
+        : all;
+      const container = document.getElementById('historyListContainer');
+      document.getElementById('historyCountLabel').textContent = `${list.length} de ${all.length} registro(s)`;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10">
+            <div class="w-12 h-12 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center mx-auto mb-3 text-lg">
+              <i class="fa-solid fa-folder-open"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-700">Nenhum RDO salvo ainda</p>
+            <p class="text-xs text-slate-500 mt-1">Preencha o relatório e clique em "Salvar" para armazená-lo aqui.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(item => {
+        let formattedDate = item.rdoData || '--/--/----';
+        if (item.rdoData && item.rdoData.includes('-')) {
+          const [y, m, d] = item.rdoData.split('-');
+          formattedDate = `${d}/${m}/${y}`;
+        }
+        const totalPresent = (item.labor || []).reduce((acc, r) => acc + (parseInt(r.present, 10) || 0), 0);
+
+        return `
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-400 transition">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-slate-900 text-amber-400 font-mono text-xs font-bold">RDO #${escapeHtml(item.rdoNumero)}</span>
+                <span class="text-xs font-semibold text-slate-500"><i class="fa-regular fa-calendar mr-1"></i>${formattedDate}</span>
+                <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded"><i class="fa-solid fa-users mr-1"></i>${totalPresent} colab.</span>
+              </div>
+              <h4 class="font-bold text-slate-900 text-sm mt-1.5">${escapeHtml(item.obraNome)}</h4>
+              <p class="text-xs text-slate-500 truncate">${escapeHtml(item.obraCliente || 'Cliente não informado')} • ${escapeHtml(item.obraEngenheiro || 'Resp. Técnico não inf.')}</p>
+            </div>
+
+            <div class="flex items-center gap-2 self-end sm:self-center">
+              <button type="button" onclick="loadRDOById('${item.id}')" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-pen-to-square"></i> Abrir
+              </button>
+              <button type="button" onclick="deleteRDOById('${item.id}')" class="p-2 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-xs transition" title="Excluir">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportHistoryJSON() {
+      const list = getSavedRDOs();
+      if (!list.length) return showToast('Não há registros para exportar.', true);
+      downloadFile(`rdo-pro-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(list, null, 2), 'application/json;charset=utf-8');
+      showToast('Backup JSON exportado.');
+    }
+
+    function exportHistoryCSV() {
+      const list = getSavedRDOs();
+      if (!list.length) return showToast('Não há registros para exportar.', true);
+      const rows = [['RDO', 'Data', 'Obra', 'Cliente', 'Responsável', 'Status', 'Efetivo presente', 'Atividades']];
+      list.forEach(item => rows.push([
+        item.rdoNumero || '', item.rdoData || '', item.obraNome || '', item.obraCliente || '', item.obraEngenheiro || '', workflowLabel(item.status || 'draft'),
+        (item.labor || []).reduce((total, row) => total + (parseInt(row.present, 10) || 0), 0),
+        (item.activities || []).filter(a => a.desc || a.sector).length
+      ]));
+      const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\n');
+      downloadFile(`rdo-pro-historico-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + csv, 'text/csv;charset=utf-8');
+      showToast('Histórico CSV exportado.');
+    }
+
+    // =========================================================================
+    // DADOS DE DEMONSTRAÇÃO (EXEMPLO REALISTA DE OBRA)
+    // =========================================================================
+    function loadDemoData() {
+      state.id = 'rdo_demo_' + Date.now();
+      state.status = 'draft';
+      state.rejectionReason = '';
+      state.projectId = null;
+      state.version = 1;
+      document.getElementById('obraNome').value = 'Edifício Residencial Costa Verde — Torre Única';
+      document.getElementById('rdoNumero').value = '042';
+      const today = new Date();
+      document.getElementById('rdoData').value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      updateDayOfWeek();
+
+      document.getElementById('obraEndereco').value = 'Rua das Acácias, 890 — Meireles, Fortaleza/CE';
+      document.getElementById('obraCliente').value = 'Vanguard Incorporações Ltda.';
+      document.getElementById('obraEngenheiro').value = 'Eng. Rafael Albuquerque (CREA-CE 45812-D)';
+      document.getElementById('rdoTurno').value = 'Integral (07h - 17h)';
+
+      state.weather = { manha: 'sol', tarde: 'nublado', noite: 'sol' };
+      renderWeather();
+      document.getElementById('climaObs').value = 'Condições climáticas favoráveis durante todo o expediente. Sem interferências na concretagem.';
+
+      state.labor = [
+        { role: 'Engenheiro Civil', type: 'Próprio', present: 1, absent: 0 },
+        { role: 'Técnico em Edificações', type: 'Próprio', present: 1, absent: 0 },
+        { role: 'Mestre de Obras', type: 'Próprio', present: 1, absent: 0 },
+        { role: 'Pedreiro', type: 'Próprio', present: 8, absent: 1 },
+        { role: 'Servente / Ajudante', type: 'Próprio', present: 10, absent: 0 },
+        { role: 'Carpinteiro de Fôrma', type: 'Empreiteiro', present: 6, absent: 0 },
+        { role: 'Armador de Ferragem', type: 'Empreiteiro', present: 5, absent: 1 },
+        { role: 'Eletricista Predial', type: 'Terceirizado', present: 3, absent: 0 }
+      ];
+      renderLabor();
+
+      state.equipment = [
+        { name: 'Grua Torre', qty: 1, status: 'Operando', obs: 'Içamento de aço e paletes de blocos' },
+        { name: 'Elevador Cremalheira', qty: 1, status: 'Operando', obs: 'Transporte vertical de pessoal e argamassa' },
+        { name: 'Betoneira 400L', qty: 2, status: 'Operando', obs: 'Produção de argamassa de assentamento' },
+        { name: 'Vibrador de Concreto', qty: 3, status: 'Operando', obs: '2 em uso na laje do 8º pav., 1 reserva' },
+        { name: 'Serra Circular de Bancada', qty: 1, status: 'Em Manutenção', obs: 'Aguardando troca do disco de corte' }
+      ];
+      renderEquipment();
+
+      state.activities = [
+        { desc: 'Concretagem de pilares e vigas (Concreto FCK 35 MPa)', sector: '8º Pavimento Tipo', progress: '38 m³ (100%)', status: 'Concluído' },
+        { desc: 'Execução de alvenaria de vedação em bloco cerâmico 14x19x29', sector: '5º Pavimento — Aptos 501 a 504', progress: '68 m² (75%)', status: 'Em andamento' },
+        { desc: 'Montagem de fôrmas e escoramento metálico da laje', sector: '9º Pavimento Tipo', progress: '140 m² (40%)', status: 'Em andamento' },
+        { desc: 'Passagem de eletrodutos corrugados e caixas de passagem', sector: '4º Pavimento', progress: '100% concluído', status: 'Concluído' }
+      ];
+      renderActivities();
+
+      state.materials = [
+        { name: 'Concreto Usinado FCK 35 MPa (Slump 12±2)', qty: '38 m³', supplier: 'Supermix Concreto / NF 19482', check: 'Aprovado / Conforme' },
+        { name: 'Aço CA-50 Ø 10.0mm e 12.5mm', qty: '2.450 kg', supplier: 'Gerdau Comercial / NF 88310', check: 'Aprovado / Conforme' },
+        { name: 'Cimento CP II-Z-32 (Sacos 50kg)', qty: '120 sc', supplier: 'Cimento Apodi / NF 55109', check: 'Aprovado / Conforme' }
+      ];
+      renderMaterials();
+
+      document.getElementById('sstDds').checked = true;
+      document.getElementById('sstEpi').checked = true;
+      document.getElementById('sstEpc').checked = true;
+      document.getElementById('sstSemAcidentes').checked = true;
+      document.getElementById('sstTemaDds').value = 'Prevenção de quedas e ancoragem de cinto paraquedista na periferia da laje';
+      document.getElementById('ocorrenciasTexto').value = '1. Realizada moldagem de 12 corpos de prova de concreto (7, 14 e 28 dias) pelo laboratório tecnológico.\n2. Visita técnica do projetista estrutural às 14h30 para liberação da armadura negativa da laje do 8º pavimento.\n3. Solicitada revisão da prumada hidráulica do banheiro suíte (Revisão R03) junto à arquitetura.';
+
+      document.getElementById('assElaboradoPor').value = 'Téc. Lucas Ferreira';
+      document.getElementById('assEngenheiro').value = 'Eng. Rafael Albuquerque';
+      document.getElementById('assFiscalizacao').value = 'Eng. Mariana Costa (Fiscalização)';
+
+      syncHeaderPrint();
+      updateKPIs();
+      hasUnsavedChanges = true;
+      setSavedStatus(false);
+      updateProgress();
+      updateWorkflowUI();
+      scheduleAutosave();
+      showToast('Dados de demonstração carregados!');
+    }
+
+    // =========================================================================
+    // IMPRESSÃO / EXPORTAÇÃO PDF
+    // =========================================================================
+    function printReport() {
+      const errors = validateRDO(collectFormData(), true);
+      showValidation(errors);
+      if (errors.length) {
+        showToast('Complete os campos técnicos e de aprovação antes de gerar o PDF.', true);
+        return;
+      }
+      syncHeaderPrint();
+      const generated = document.getElementById('printGeneratedAt');
+      if (generated) generated.textContent = new Date().toLocaleString('pt-BR');
+      window.print();
+    }
+
+    // =========================================================================
+    // UTILITÁRIOS DE UI (MODAL CONFIRMAÇÃO, TOAST, ESCAPE HTML)
+    // =========================================================================
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      pendingConfirmCallback = onConfirm;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      pendingConfirmCallback = null;
+    }
+
+    document.getElementById('confirmActionBtn').addEventListener('click', () => {
+      if (typeof pendingConfirmCallback === 'function') {
+        pendingConfirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    let toastTimeout = null;
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toastNotification');
+      const icon = document.getElementById('toastIcon');
+      document.getElementById('toastText').textContent = msg;
+
+      if (isError) {
+        icon.className = 'fa-solid fa-circle-exclamation text-rose-400 text-base';
+      } else {
+        icon.className = 'fa-solid fa-circle-check text-emerald-400 text-base';
+      }
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3200);
+    }
+
+    // =========================================================================
+    // AUTENTICAÇÃO E SINCRONIZAÇÃO SUPABASE (OPCIONAL)
+    // =========================================================================
+    function hasCloudConfig() {
+      const cfg = window.RDO_CONFIG || {};
+      return Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase?.createClient);
+    }
+
+    function updateAuthUI() {
+      const label = document.getElementById('authButtonLabel');
+      const button = document.getElementById('authButton');
+      const form = document.getElementById('authForm');
+      const loggedIn = document.getElementById('authLoggedIn');
+      const email = document.getElementById('authUserEmail');
+      const help = document.getElementById('authHelpText');
+      if (currentUser) {
+        if (label) label.textContent = currentUser.email?.split('@')[0] || 'Conta conectada';
+        if (button) button.className = 'px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition flex items-center gap-2 border border-emerald-500';
+        if (form) form.classList.add('hidden');
+        if (loggedIn) loggedIn.classList.remove('hidden');
+        if (email) email.textContent = `${currentUser.email} · sincronização ativa`;
+        if (help) help.textContent = 'Seus relatórios são sincronizados por usuário.';
+      } else {
+        if (label) label.textContent = hasCloudConfig() ? 'Entrar' : 'Modo local';
+        if (button) button.className = 'px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-2 border border-slate-700';
+        if (form) form.classList.remove('hidden');
+        if (loggedIn) loggedIn.classList.add('hidden');
+        if (help) help.textContent = hasCloudConfig() ? 'Entre para acessar seus RDOs em qualquer dispositivo.' : 'Configure o Supabase para ativar login e nuvem.';
+      }
+    }
+
+    async function initCloudAuth() {
+      updateAuthUI();
+      if (!hasCloudConfig()) return;
+      try {
+        const cfg = window.RDO_CONFIG;
+        supabaseClient = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+        const { data } = await supabaseClient.auth.getSession();
+        currentUser = data?.session?.user || null;
+        updateAuthUI();
+        if (currentUser) { await syncHistoryFromCloud(); await loadCloudProjects(); await processSyncQueue(); }
+        supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+          currentUser = session?.user || null;
+          updateAuthUI();
+          if (currentUser) { await syncHistoryFromCloud(); await loadCloudProjects(); await processSyncQueue(); }
+        });
+      } catch (error) {
+        supabaseClient = null;
+        showToast('Nuvem indisponível. O app seguirá no modo local.', true);
+      }
+    }
+
+    function openAuthModal() {
+      updateAuthUI();
+      const errorBox = document.getElementById('authError');
+      if (errorBox) errorBox.classList.add('hidden');
+      document.getElementById('authModal').classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.add('hidden');
+    }
+
+    function showAuthError(message) {
+      const box = document.getElementById('authError');
+      if (!box) return;
+      box.textContent = message;
+      box.classList.remove('hidden');
+    }
+
+    async function submitAuth(mode) {
+      if (!supabaseClient) {
+        showAuthError('A autenticação ainda não está configurada. Preencha supabaseUrl e supabaseAnonKey em window.RDO_CONFIG.');
+        return;
+      }
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      if (!email || password.length < 6) {
+        showAuthError('Informe um e-mail válido e uma senha com pelo menos 6 caracteres.');
+        return;
+      }
+      const redirectUrl = window.RDO_CONFIG.authRedirectUrl || `${window.location.origin}${window.location.pathname}`;
+      const result = mode === 'login'
+        ? await supabaseClient.auth.signInWithPassword({ email, password })
+        : await supabaseClient.auth.signUp({ email, password, options: { emailRedirectTo: redirectUrl } });
+      if (result.error) {
+        showAuthError(result.error.message);
+        return;
+      }
+      if (mode === 'signup' && !result.data?.session) {
+        showToast('Conta criada. Verifique seu e-mail para confirmar o acesso.');
+      } else {
+        showToast('Login realizado.');
+      }
+      closeAuthModal();
+    }
+
+    async function signOutCloud() {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+      currentUser = null;
+      updateAuthUI();
+      closeAuthModal();
+      showToast('Sessão encerrada. Os dados locais continuam disponíveis.');
+    }
+
+    function isUuid(value) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || '')); }
+
+    async function uploadPhotosToCloud(data) {
+      const cloudData = JSON.parse(JSON.stringify(data));
+      if (!Array.isArray(cloudData.photos) || !cloudData.photos.length) return cloudData;
+      for (let index = 0; index < cloudData.photos.length; index++) {
+        const photo = cloudData.photos[index];
+        if (photo.storagePath || !photo.src || !photo.src.startsWith('data:')) continue;
+        try {
+          const blob = await fetch(photo.src).then(response => response.blob());
+          const path = `${currentUser.id}/${data.id}/${index}-${Date.now()}.jpg`;
+          const { error } = await supabaseClient.storage.from('rdo-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+          if (error) return { error: `foto ${index + 1}: ${error.message}` };
+          cloudData.photos[index] = { ...photo, src: '', storagePath: path };
+        } catch (error) {
+          return { error: `foto ${index + 1}: falha no upload` };
+        }
+      }
+      return cloudData;
+    }
+
+    async function hydrateCloudPhotos(item) {
+      if (!Array.isArray(item.photos)) return item;
+      for (const photo of item.photos) {
+        if (!photo.storagePath || photo.src) continue;
+        const { data } = await supabaseClient.storage.from('rdo-photos').createSignedUrl(photo.storagePath, 3600);
+        if (data?.signedUrl) photo.src = data.signedUrl;
+      }
+      return item;
+    }
+
+    function getSyncQueue() { try { return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]'); } catch (e) { return []; } }
+
+    function enqueueSync(data) {
+      const queue = getSyncQueue().filter(item => item.id !== data.id);
+      queue.push(data);
+      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue.slice(-20)));
+    }
+
+    async function processSyncQueue() {
+      if (!supabaseClient || !currentUser || !navigator.onLine) return;
+      const queue = getSyncQueue();
+      const remaining = [];
+      for (const item of queue) {
+        const result = await syncRDOToCloud(item);
+        if (result?.error) remaining.push(item);
+      }
+      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remaining));
+      if (queue.length && !remaining.length) showToast('Rascunhos offline sincronizados.');
+    }
+
+    async function syncRDOToCloud(data) {
+      if (!supabaseClient || !currentUser) return null;
+      const cloudData = await uploadPhotosToCloud(data);
+      if (cloudData?.error) return cloudData;
+      const { error } = await supabaseClient.from('rdos').upsert({
+        user_id: currentUser.id,
+        client_id: data.id,
+        project_id: isUuid(data.projectId) ? data.projectId : null,
+        status: data.status || 'draft',
+        rejection_reason: data.rejectionReason || null,
+        submitted_at: data.submittedAt || null,
+        approved_at: data.approvedAt || null,
+        approved_by: isUuid(data.approvedBy) ? data.approvedBy : null,
+        version: data.version || 1,
+        rdo_number: data.rdoNumero,
+        rdo_date: data.rdoData || null,
+        obra_nome: data.obraNome,
+        payload: cloudData,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id,client_id' });
+      return error ? { error: error.message } : null;
+    }
+
+    async function syncHistoryFromCloud() {
+      if (!supabaseClient || !currentUser) return;
+      const { data: rows, error } = await supabaseClient.from('rdos').select('client_id,project_id,status,rejection_reason,submitted_at,approved_at,approved_by,version,rdo_number,rdo_date,obra_nome,payload,updated_at').order('updated_at', { ascending: false });
+      if (error) {
+        showToast('Não foi possível carregar os registros da nuvem.', true);
+        return;
+      }
+      const merged = new Map(getSavedRDOs().map(item => [item.id, item]));
+      for (const row of (rows || [])) {
+        const payload = row.payload || {};
+        const item = await hydrateCloudPhotos({ ...payload, id: row.client_id || payload.id, projectId: row.project_id || payload.projectId, status: row.status || payload.status || 'draft', rejectionReason: row.rejection_reason || payload.rejectionReason || '', submittedAt: row.submitted_at || payload.submittedAt, approvedAt: row.approved_at || payload.approvedAt, approvedBy: row.approved_by || payload.approvedBy, version: row.version || payload.version || 1, rdoNumero: row.rdo_number || payload.rdoNumero, rdoData: row.rdo_date || payload.rdoData, obraNome: row.obra_nome || payload.obraNome });
+        merged.set(item.id, item);
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...merged.values()]));
+      updateHistoryBadge();
+      updateDashboardMetrics();
+      await loadCloudProjects();
+      await processSyncQueue();
+    }
+
+    async function deleteRDOFromCloud(clientId) {
+      if (!supabaseClient || !currentUser) return;
+      await supabaseClient.from('rdos').delete().eq('user_id', currentUser.id).eq('client_id', clientId);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>

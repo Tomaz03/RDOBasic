@@ -1,0 +1,17 @@
+# Supabase CLI cache and local state
+supabase/.temp/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Deployment/tool caches
+.netlify/
+node_modules/
+dist/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/

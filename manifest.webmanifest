@@ -1,0 +1,9 @@
+{
+  "name": "RDO Pro — Diário de Obra",
+  "short_name": "RDO Pro",
+  "start_url": "./di_rio_de_obra_rdo_profissional.html",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "description": "Diário de obra digital para registro de campo, SST, equipe, equipamentos e ocorrências."
+}
